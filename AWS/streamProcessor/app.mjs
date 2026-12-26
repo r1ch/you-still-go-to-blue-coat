@@ -1,8 +1,5 @@
-// When someone new goes to Blue Coat, credit the previous attendee and tell GitHub to rebuild the page
-export const createHandler = ({ latestUpTo, recordStint, dispatch }) => async event => {
-    // Invoke by hand with {"selfTest": true} to check the GitHub token; no workflow listens for SELFTEST
-    if (event.selfTest) return { github: await dispatch('SELFTEST') }
-
+// When someone new goes to Blue Coat, credit the previous attendee
+export const createHandler = ({ latestUpTo, recordStint }) => async event => {
     for (const { eventName, dynamodb } of event.Records || []) {
         const image = dynamodb?.NewImage
         if (eventName !== 'INSERT' || image?.recordType?.S !== 'ATTENDEE') continue
@@ -13,9 +10,5 @@ export const createHandler = ({ latestUpTo, recordStint, dispatch }) => async ev
             console.log(`${current.name} takes over; ${stint}ms to ${previous.name}`)
             await recordStint(previous.name, stint)
         }
-        // The page title is cosmetic: a GitHub problem must not make the stream retry and count a stint twice
-        await dispatch('ATTENDEE')
-            .then(status => console.log(`GitHub: ${status}`))
-            .catch(error => console.error(`GitHub: ${error.message}`))
     }
 }

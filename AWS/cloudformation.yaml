@@ -125,8 +125,6 @@ Resources:
       Environment:
         Variables:
           TABLE: bluecoat
-          GITHUB_REPO: r1ch/you-still-go-to-blue-coat
-          GITHUB_TOKEN_PARAMETER: /bluecoat/github-token
 
   StreamProcessorExecutionRole:
     Type: AWS::IAM::Role
@@ -162,9 +160,6 @@ Resources:
             - dynamodb:Query
             - dynamodb:UpdateItem
             Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/bluecoat"
-          - Effect: Allow
-            Action: ssm:GetParameter
-            Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bluecoat/github-token"
 
   StreamProcessorTrigger:
     Type: AWS::Lambda::EventSourceMapping
