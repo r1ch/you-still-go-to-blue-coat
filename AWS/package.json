@@ -1,21 +1,16 @@
 {
-  "name": "YouStillGoToBlueCoat",
-  "version": "2.1.1",
+  "name": "you-still-go-to-blue-coat-aws",
+  "version": "3.0.0",
+  "private": true,
   "config": {
     "s3BucketName": "witb-deploy",
     "region": "eu-west-1",
     "cloudFormationStackName": "YouStillGoToBlueCoatStack"
   },
   "scripts": {
-    "create-bucket": "aws s3 mb s3://$npm_package_config_s3BucketName --region $npm_package_config_region",
-    "delete-bucket": "aws s3 rb s3://$npm_package_config_s3BucketName --region $npm_package_config_region",
-    "package": "aws cloudformation package --template ./cloudformation.yaml --s3-bucket $npm_package_config_s3BucketName --output-template packaged-sam.yaml --region $npm_package_config_region",
+    "test": "node --test test/*.test.mjs",
+    "package": "aws cloudformation package --template-file ./cloudformation.yaml --s3-bucket $npm_package_config_s3BucketName --output-template-file packaged-sam.yaml --region $npm_package_config_region",
     "deploy": "aws cloudformation deploy --template-file packaged-sam.yaml --stack-name $npm_package_config_cloudFormationStackName --capabilities CAPABILITY_NAMED_IAM --region $npm_package_config_region",
-    "package-deploy": "npm run package && npm run deploy",
-    "win-create-bucket": "aws s3 mb s3://%npm_package_config_s3BucketName% --region %npm_package_config_region%",
-    "win-delete-bucket": "aws s3 rb s3://%npm_package_config_s3BucketName% --region %npm_package_config_region%",
-    "win-package": "aws cloudformation package --template ./cloudformation.yaml --s3-bucket %npm_package_config_s3BucketName% --output-template packaged-sam.yaml --region %npm_package_config_region%",
-    "win-deploy": "aws cloudformation deploy --template-file packaged-sam.yaml --stack-name %npm_package_config_cloudFormationStackName% --capabilities CAPABILITY_NAMED_IAM --region %npm_package_config_region%",
-    "win-package-deploy": "npm run win-package && npm run win-deploy"
+    "package-deploy": "npm test && npm run package && npm run deploy"
   }
 }

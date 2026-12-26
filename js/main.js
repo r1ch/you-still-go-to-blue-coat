@@ -2,19 +2,11 @@ var APIMixin = {
 	methods: {
 		API(method,URL,body,handler){
 			body = body ? body : undefined;
-			if(method == 'GET' || method == 'PATCH'){
-				return unsignedHttpRequest(method, URL, body)
-				.then(axios)
-				.then(({data}) => {
-					if(handler) handler(data)
-				})
-			} else {
-				return signedHttpRequest(method, URL, body)
-				.then(axios)
-				.then(({data}) => {
-					if(handler) handler(data)
-				})
-			}
+			return apiRequest(method, URL, body)
+			.then(({data}) => {
+				if(handler) handler(data)
+			})
+			.catch(error=>console.error(`${method} ${URL} failed: ${error.message}`))
 		},
 	}
 }
@@ -347,8 +339,6 @@ var app = new Vue({
 	mixins: [APIMixin],
 	data: {
 		profile: {ready:false, name:`${Math.random()*99|0}-Guest`},
-		pingInterval : false,
-		pongTimeout : false,
 		version:version,
 		revision:revision.substring(0,5),
 		attendee: false,
@@ -364,7 +354,6 @@ var app = new Vue({
 		now : (new Date()).getTime()
 	},
 	created: function(){
-		//this.connectSocket()
 		this.timer && clearInterval(this.timer)
 		this.timer = setInterval(this.tick,1000)
 		this.update()
@@ -372,10 +361,7 @@ var app = new Vue({
 		this.refresher = setInterval(this.update,5*60*1000)
 		this.redrawer && clearInterval(this.redrawer)
 		this.redrawer = setInterval(()=>this.drawCount++,10*1000)
-		this.listenFor("ATTENDEE",this.update)
-		this.listenFor("ATTENDANCE",this.update)
-		if(!window.config.QUIET) this.postVisit(true)
-		Authenticator.then(this.userReady)
+		Session.onSignIn(this.userReady)
 	},
 	computed: {
 		orderedAttendances: function(){
@@ -399,8 +385,8 @@ var app = new Vue({
 		update:  _.throttle(function(){
 			this.getAll()
 		},1000),
-		postVisit(anonymous){
-			return this.API(anonymous ? "PATCH" :  "POST","/visits", this.profile)
+		postVisit(){
+			return this.API("POST","/visits")
 		},
 		getAll(){
 			return this.API("GET","/all",false,([attendee,attendances,times,visits])=>{
@@ -425,50 +411,13 @@ var app = new Vue({
 			if(this.attendee.name==this.loadedAttendeeName || ["","You"].includes(this.attendee.name)) return
 			this.attendee.name = this.attendee.name.toUpperCase()[0] + this.attendee.name.slice(1).trim()
 			this.API("POST","/attendees",{
-				attendee:this.attendee,
-				reporter:this.profile
+				attendee:{name:this.attendee.name}
 			},this.update)
 		},1500),
-		connectSocket(){
-			this.socket = new WebSocket(window.config.socketGatewayUrl + window.config.socketGatewayPath)
-			this.socket.onclose = this.connectSocket
-			this.listenFor("pong",this.pong)
-			this.pingInterval && clearInterval(this.pingInterval)
-			this.pingInterval = setInterval(this.ping,2*60*1000)
-		},
-		ping(){
-			this.socket.send(JSON.stringify({action:"ping"}))
-			this.pongTimeout = setTimeout(this.timeout,5000)
-		},
-		pong(){
-			this.pongTimeout && clearInterval(this.pongTimeout)
-			this.pongTimeout = false
-		},
-		timeout(){
-			this.pingInterval && clearInterval(this.pingInterval)
-			this.pingInterval = false;
-			this.connectSocket()
-		},
-		userReady(token){
-			this.profile.id = token.sub;
-			this.profile.name = token.given_name
-			this.profile.url = token.picture;
-			this.profile.token = token
+		userReady(claims){
+			this.profile.name = claims.given_name
 			this.profile.ready = true
-			this.postVisit(false)
-		},
-		listenFor(key,handler){
-			return
-			this.socket.addEventListener("message",event=>{
-				let data = event && event.data
-				try{
-					data = JSON.parse(data)
-				} catch(err){
-					console.err(`Error in parse of ${JSON.stringify(event)} data`)
-					data = false
-				}
-				data && data.eventType && (data.eventType == key || key == "*") ? handler(data) : false
-			})
+			this.postVisit()
 		}
 	},
 	template: `

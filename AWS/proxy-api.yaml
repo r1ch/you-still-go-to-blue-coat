@@ -6,60 +6,8 @@ basePath: /prod
 schemes:
 - https
 paths:
-  /:
-    x-amazon-apigateway-any-method:
-      x-amazon-apigateway-auth:
-        type: AWS_IAM
-      produces:
-      - application/json
-      responses:
-        200:
-          description: 200 Response
-          schema:
-            $ref: "#/definitions/Empty"
-      x-amazon-apigateway-integration:
-        responses:
-          default:
-            statusCode: 200
-        uri:
-         Fn::Sub: "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${RestAPIHandler.Arn}/invocations"
-        passthroughBehavior: when_no_match
-        httpMethod: POST
-        type: aws_proxy
-    options:
-      consumes:
-      - application/json
-      produces:
-      - application/json
-      responses:
-        200:
-          description: 200 response
-          schema:
-            $ref: "#/definitions/Empty"
-          headers:
-            Access-Control-Allow-Origin:
-              type: string
-            Access-Control-Allow-Methods:
-              type: string
-            Access-Control-Allow-Headers:
-              type: string
-      x-amazon-apigateway-integration:
-        contentHandling: CONVERT_TO_TEXT
-        responses:
-          default:
-            statusCode: 200
-            responseParameters:
-              method.response.header.Access-Control-Allow-Methods: "'DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT'"
-              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token,x-amz-user-agent'"
-              method.response.header.Access-Control-Allow-Origin: "'https://ysgtb.bradi.sh'"
-        passthroughBehavior: when_no_match
-        requestTemplates:
-          application/json: "{\"statusCode\": 200}"
-        type: mock
   /{proxy+}:
     get:
-      x-amazon-apigateway-auth:
-        type: None
       produces:
       - application/json
       parameters:
@@ -69,13 +17,12 @@ paths:
         type: string
       responses: {}
       x-amazon-apigateway-integration:
-        uri: 
+        uri:
          Fn::Sub: "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${RestAPIHandler.Arn}/invocations"
         httpMethod: POST
         type: aws_proxy
+    # Open here on purpose: the function checks the Google sign-in itself
     post:
-      x-amazon-apigateway-auth:
-        type: AWS_IAM
       produces:
       - application/json
       parameters:
@@ -85,23 +32,7 @@ paths:
         type: string
       responses: {}
       x-amazon-apigateway-integration:
-        uri: 
-         Fn::Sub: "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${RestAPIHandler.Arn}/invocations"
-        httpMethod: POST
-        type: aws_proxy
-    patch:
-      x-amazon-apigateway-auth:
-        type: None
-      produces:
-      - application/json
-      parameters:
-      - name: proxy
-        in: path
-        required: true
-        type: string
-      responses: {}
-      x-amazon-apigateway-integration:
-        uri: 
+        uri:
          Fn::Sub: "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${RestAPIHandler.Arn}/invocations"
         httpMethod: POST
         type: aws_proxy
@@ -128,8 +59,8 @@ paths:
           default:
             statusCode: 200
             responseParameters:
-              method.response.header.Access-Control-Allow-Methods: "'DELETE,GET,HEAD,OPTIONS,PATCH,POST,PUT'"
-              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,X-Amz-Date,X-Api-Key,X-Amz-Security-Token,x-amz-user-agent'"
+              method.response.header.Access-Control-Allow-Methods: "'GET,OPTIONS,POST'"
+              method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization'"
               method.response.header.Access-Control-Allow-Origin: "'https://ysgtb.bradi.sh'"
         passthroughBehavior: when_no_match
         requestTemplates:

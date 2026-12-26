@@ -1,5 +1,3 @@
-window.config.QUIET = true
-
 const checkVersion = ()=>{
   fetch(`https://ysgtb.bradi.sh/revision?${Date.now()}`)
   .then(response=>{
