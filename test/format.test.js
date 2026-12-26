@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ago, split } from '../js/format.js'
+import { ago, brief, split } from '../js/format.js'
 
 const DAY = 86400e3
 const YEAR = 365 * DAY
@@ -13,6 +13,10 @@ test('split adds back up to the whole, whatever the length', () => {
 test('split never goes empty or negative', () => {
     assert.deepEqual(split(0), [{ unit: 'second', count: 0, letter: 's' }])
     assert.deepEqual(split(-5000), split(0))
+})
+test('brief keeps the largest units', () => {
+    assert.equal(brief(2 * YEAR + 14 * DAY + DAY), '2y 2w')
+    assert.equal(brief(500), '0s')
 })
 test('ago', () => {
     assert.equal(ago(0), 'just now')

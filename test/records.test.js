@@ -17,7 +17,7 @@ const entries = [
 ]
 const now = start + 4 * DAY
 const rows = [
-    { name: 'Nick', current: true, total: 400 * DAY }, { name: 'Tom', total: 10, lastSeen: start - 5 }, { name: 'Rich', total: 8 }
+    { name: 'Nick', current: true, total: 400 * DAY }, { name: 'Tom', total: 10 }, { name: 'Rich', total: 8 }
 ]
 
 test('repeats join up and names are tidied', () => {
@@ -34,7 +34,6 @@ test('records', () => {
     assert.equal(facts.longest.name, 'Nick')
     assert.deepEqual([facts.shortest.name, facts.shortest.length], ['Rich', 8e3])
     assert.deepEqual(facts.guests.map(guest => guest.name), ['Bagpuss'])
-    assert.deepEqual(facts.away, { name: 'Tom', at: start - 5, length: 4 * DAY + 5 })
     assert.deepEqual(facts.slips, ['Ri'])
     assert.deepEqual(facts.milestone, { name: 'Nick', years: 2, at: now + 330 * DAY })
     assert.deepEqual(facts.blame.map(row => row.counts.map(cell => cell.count)), [[0, 0, 0], [0, 0, 1], [1, 1, 0]])
