@@ -19,10 +19,6 @@ export const split = millis => {
     return parts.length ? parts : [{ unit: 'second', count: 0, letter: 's' }]
 }
 
-// "2y 6w": the largest few units
-export const brief = (millis, most = 2) =>
-    split(millis).slice(0, most).map(({ count, letter }) => `${count}${letter}`).join(' ')
-
 // "over 2 and a half years ago"
 export const ago = millis => {
     if (millis < 1000) return 'just now'

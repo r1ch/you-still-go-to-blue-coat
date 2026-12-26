@@ -1,6 +1,6 @@
 import { getAll, getHistory, postAttendee, postVisit } from 'ysgtb/api'
 import { colourOf, drawChart } from 'ysgtb/chart'
-import { ago, brief, split } from 'ysgtb/format'
+import { ago, split } from 'ysgtb/format'
 import { records } from 'ysgtb/records'
 import { session } from 'ysgtb/session'
 import { history, standings } from 'ysgtb/stats'
@@ -14,10 +14,11 @@ const tidy = name => {
     return trimmed && trimmed[0].toUpperCase() + trimmed.slice(1)
 }
 
+// "2y 6w", with the units raised; `most` keeps only the largest few
 const Duration = {
-    props: { millis: Number },
-    setup: () => ({ split }),
-    template: `<span class="duration"><span v-for="part in split(millis)" :key="part.unit">{{ part.count }}<small>{{ part.letter }}</small></span></span>`
+    props: { millis: Number, most: Number },
+    setup: props => ({ parts: computed(() => split(props.millis).slice(0, props.most)) }),
+    template: `<span><template v-for="part in parts" :key="part.unit">{{ part.count }}<sup>{{ part.letter }}</sup>{{ ' ' }}</template></span>`
 }
 
 const Headline = {
@@ -28,6 +29,7 @@ const Headline = {
         const status = ref('idle') // idle | signing-in | saving
         const problem = ref('')
         const button = useTemplateRef('button')
+        const signedIn = ref(false)
 
         const name = computed(() => tidy(draft.value))
         const changed = computed(() => name.value !== props.attendee.name)
@@ -71,6 +73,7 @@ const Headline = {
             }
         }
         session.onSignIn(() => {
+            signedIn.value = true
             postVisit().catch(error => console.error(`Visit not recorded: ${error.message}`))
             if (status.value === 'signing-in') {
                 status.value = 'idle'
@@ -78,53 +81,45 @@ const Headline = {
             }
         })
 
-        return { ago, canSave, changed, draft, name, problem, reset, save, status }
+        return { ago, canSave, changed, draft, name, problem, reset, save, signedIn, status }
     },
     template: `
-        <form class="headline" @submit.prevent="save" @keydown.esc="reset">
-            <h1>
-                <input v-model="draft" aria-label="Who still goes to Blue Coat" maxlength="30" :size="Math.max(3, draft.length)"
-                    autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" :disabled="status === 'saving'">
-                still {{ name === 'You' ? 'go' : 'goes' }} to Blue&nbsp;Coat
-            </h1>
-            <p v-if="!changed" class="source">according to {{ attendee.reporter }}, {{ ago(now - attendee.identifier) }}</p>
-            <div v-else class="actions">
-                <button type="submit" :disabled="!canSave">{{ status === 'saving' ? 'Saving…' : 'Save' }}</button>
-                <button type="button" class="quiet" @click="reset">Cancel</button>
+        <form class="jumbotron" @submit.prevent="save" @keydown.esc="reset">
+            <div class="container">
+                <h1 class="display-4 mb-4">
+                    <input v-model="draft" class="form-control form-control-lg col-6 col-md-3 attendee-name" :class="{ 'btn-outline-success': !signedIn }"
+                        aria-label="Who still goes to Blue Coat" maxlength="30" autocomplete="off" autocapitalize="words" spellcheck="false"
+                        enterkeyhint="done" :disabled="status === 'saving'">
+                    still {{ name === 'You' ? 'go' : 'goes' }} to Blue Coat
+                </h1>
+                <p v-if="!changed" class="lead"><i>according to {{ attendee.reporter }}, {{ ago(now - attendee.identifier) }}</i></p>
+                <p v-else class="lead">
+                    <button type="submit" class="btn btn-success" :disabled="!canSave">{{ status === 'saving' ? 'Saving…' : 'Save' }}</button>
+                    <button type="button" class="btn btn-link" @click="reset">Cancel</button>
+                </p>
+                <div v-show="status === 'signing-in'" ref="button"></div>
+                <p v-if="problem" class="text-danger" role="alert">{{ problem }}</p>
             </div>
-            <div v-show="status === 'signing-in'" class="sign-in">
-                <p>Sign in to save it</p>
-                <div ref="button"></div>
-            </div>
-            <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
         </form>`
 }
 
 const Standings = {
     components: { Duration },
-    props: { rows: Array, now: Number },
-    setup: props => ({
-        ago,
-        brief,
-        colourOf,
-        most: computed(() => props.rows[0].total),
-        current: computed(() => props.rows.find(row => row.current)?.name)
-    }),
+    props: { rows: Array },
+    setup: () => ({ colourOf }),
     template: `
-        <ol class="standings">
-            <li v-for="row in rows" :key="row.name" :class="{ current: row.current }" :style="{ '--colour': colourOf(row.name) }">
-                <div class="row">
-                    <h2>{{ row.name }} <span v-if="row.current" class="badge">still there</span></h2>
+        <ul class="list-group">
+            <li v-for="row in rows" :key="row.name" class="list-group-item" :class="{ active: row.current, 'image-background': row.current }">
+                <div class="d-flex justify-content-between">
+                    <h5 class="mb-1"><span :style="{ color: colourOf(row.name) }">•</span>&nbsp;{{ row.name }}</h5>
                     <duration :millis="row.total" />
                 </div>
-                <div class="bar"><div :style="{ width: 100 * row.total / most + '%' }"></div></div>
-                <p class="facts">
-                    <span>Longest stint {{ brief(row.longest) }}</span>
-                    <span v-if="row.gap !== null">{{ brief(Math.abs(row.gap)) }} {{ row.gap >= 0 ? 'behind' : 'ahead of' }} {{ current }}</span>
-                    <span v-if="row.lastSeen">Last signed in {{ ago(now - row.lastSeen) }}</span>
-                </p>
+                <div class="d-flex justify-content-between">
+                    <small><b>Longest: </b><duration :millis="row.longest" /></small>
+                    <small v-if="row.gap !== null"><b>Lead: </b><span :class="row.gap >= 0 ? 'green' : 'red'">{{ row.gap >= 0 ? '+' : '-' }}<duration :millis="Math.abs(row.gap)" :most="2" /></span></small>
+                </div>
             </li>
-        </ol>`
+        </ul>`
 }
 
 const Chart = {
@@ -139,7 +134,7 @@ const Chart = {
             const space = holder.value.clientWidth
             if (!space) return
             const width = detail.value ? Math.max(space, 3600) : space
-            const height = Math.round(Math.min(440, Math.max(300, space * 0.45)))
+            const height = Math.round(Math.min(560, Math.max(320, space * 0.45)))
             const { scrollLeft } = holder.value
             drawChart(holder.value, history(props.times, props.rows, props.now), props.current, { width, height, animate: !drawn && !still })
             holder.value.scrollLeft = scrollLeft
@@ -163,73 +158,70 @@ const Chart = {
     },
     template: `
         <section class="chart">
-            <div class="row">
-                <h2>The story so far</h2>
-                <button type="button" class="toggle" :aria-pressed="detail" @click="detail = !detail">{{ detail ? 'Show it all' : 'Look closer' }}</button>
+            <div ref="holder" class="svgHolder" tabindex="0" aria-label="Chart"></div>
+            <div class="container text-right">
+                <button type="button" class="btn btn-link btn-sm" :aria-pressed="detail" @click="detail = !detail">{{ detail ? 'Show it all' : 'Look closer' }}</button>
             </div>
-            <div ref="holder" class="holder" tabindex="0" aria-label="Chart"></div>
         </section>`
 }
 
 const Records = {
+    components: { Duration },
     props: { facts: Object },
     setup(props) {
         const day = at => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
         const hour = value => `${value % 12 || 12}${value < 12 ? 'am' : 'pm'}`
-        const length = millis => millis < 10e3 ? `${(millis / 1000).toFixed(1)}s` : brief(millis)
-        const percent = share => `${Math.round(share * 100)}%`
 
-        const tiles = computed(() => {
-            const { since, handovers, busiest, peak, longest, shortest, milestone, guests, slips } = props.facts
+        const lines = computed(() => {
+            const { since, handovers, busiest, peak, longest, shortest, away, milestone, guests, slips } = props.facts
+            const examples = [...new Set(slips)].filter(slip => slip.length > 3).slice(-3).join(', ') || slips[0]
             return [
                 { label: 'Handovers', value: handovers, note: `since ${day(since)}` },
-                { label: 'Longest stint', value: length(longest.length), note: `${longest.name}, from ${day(longest.from)}` },
-                shortest && { label: 'Shortest stint', value: length(shortest.length), note: `${shortest.name}, ${day(shortest.from)}` },
                 busiest && { label: 'Busiest day', value: busiest.count, note: `handovers on ${day(busiest.day)}` },
                 peak && { label: 'Peak time', value: hour(peak.hour), note: `${peak.count} handovers in that hour` },
-                milestone && { label: 'Next milestone', value: `${milestone.years} year${milestone.years === 1 ? '' : 's'}`, note: `${milestone.name}, on ${day(milestone.at)}` },
-                guests.length && { label: 'Best guest', value: guests[0].name, note: `stayed ${brief(guests[0].length)}` },
-                slips.length && { label: 'Slips of the keyboard', value: slips.length, note: `including ${[...new Set(slips)].filter(slip => slip.length > 3).slice(-3).join(', ') || slips[0]}` }
+                { label: 'Longest stint', millis: longest.length, who: longest.name, note: `from ${day(longest.from)}` },
+                shortest && { label: 'Shortest stint', millis: shortest.length, who: shortest.name, note: day(shortest.from) },
+                away && { label: 'Longest since signing in', millis: away.length, who: away.name, note: `last seen ${day(away.at)}` },
+                milestone && { label: 'Next milestone', value: `${milestone.years} year${milestone.years === 1 ? '' : 's'}`, who: milestone.name, note: `on ${day(milestone.at)}` },
+                guests.length && { label: 'Best guest', millis: guests[0].length, note: guests[0].name },
+                slips.length && { label: 'Slips of the keyboard', value: slips.length, note: `including ${examples}` }
             ].filter(Boolean)
         })
-        const most = computed(() => Math.max(1, ...props.facts.blame.flatMap(row => row.counts.map(cell => cell.count))))
         const names = computed(() => props.facts.blame.map(row => row.reporter))
-        const colour = name => name === 'Others' ? 'var(--other)' : colourOf(name)
-        return { colour, most, names, percent, tiles }
+        const colour = name => name === 'Others' ? 'var(--others)' : colourOf(name)
+        const percent = share => `${Math.round(share * 100)}%`
+        return { colour, lines, names, percent }
     },
     template: `
-        <section class="records">
-            <h2>For the record</h2>
-            <dl class="tiles">
-                <div v-for="tile in tiles" :key="tile.label">
-                    <dt>{{ tile.label }}</dt>
-                    <dd><strong>{{ tile.value }}</strong> {{ tile.note }}</dd>
+        <section class="container records">
+            <ul class="list-group">
+                <li v-for="line in lines" :key="line.label" class="list-group-item">
+                    <div class="d-flex justify-content-between">
+                        <h5 class="mb-1">{{ line.label }}</h5>
+                        <duration v-if="line.millis" :millis="line.millis" :most="2" />
+                        <span v-else>{{ line.value }}</span>
+                    </div>
+                    <small><template v-if="line.who"><span :style="{ color: colour(line.who) }">•</span>&nbsp;<b>{{ line.who }}</b>, </template>{{ line.note }}</small>
+                </li>
+            </ul>
+            <div class="row">
+                <div class="col-md-6">
+                    <h5>Year by year</h5>
+                    <div v-for="{ year, shares } in facts.years" :key="year" class="year">
+                        <small>{{ year }}</small>
+                        <div v-for="{ name, share } in shares.filter(entry => entry.share >= .005)" :key="name"
+                            :style="{ flexGrow: share, background: colour(name) }" :title="name + ' ' + percent(share)"></div>
+                    </div>
+                    <small><span v-for="name in [...names, 'Others']" :key="name" class="mr-3"><span :style="{ color: colour(name) }">•</span>&nbsp;{{ name }}</span></small>
                 </div>
-            </dl>
-            <div class="pair">
-                <div class="panel">
-                    <h3>Year by year</h3>
-                    <ul class="years">
-                        <li v-for="{ year, shares } in facts.years" :key="year">
-                            <span>{{ year }}</span>
-                            <div class="stack">
-                                <div v-for="{ name, share } in shares.filter(entry => entry.share >= .005)" :key="name"
-                                    :style="{ width: 100 * share + '%', background: colour(name) }"
-                                    :title="name + ' ' + percent(share)"
-                                ><span v-if="share >= .16">{{ percent(share) }}</span></div>
-                            </div>
-                        </li>
-                    </ul>
-                    <p class="legend"><span v-for="name in [...names, 'Others']" :key="name" :style="{ '--colour': colour(name) }">{{ name }}</span></p>
-                </div>
-                <div class="panel">
-                    <h3>Who points the finger</h3>
-                    <table>
-                        <thead><tr><td></td><th v-for="name in names" :key="name" scope="col">at {{ name }}</th></tr></thead>
+                <div class="col-md-6">
+                    <h5>Who says who</h5>
+                    <table class="table table-sm">
+                        <thead><tr><th scope="col">According to</th><th v-for="name in names" :key="name" scope="col"><span :style="{ color: colour(name) }">•</span>&nbsp;{{ name }}</th></tr></thead>
                         <tbody>
                             <tr v-for="{ reporter, counts } in facts.blame" :key="reporter">
                                 <th scope="row">{{ reporter }}</th>
-                                <td v-for="{ name, count } in counts" :key="name" :style="{ '--heat': 45 * count / most + '%', '--colour': colour(name) }">{{ count }}</td>
+                                <td v-for="{ name, count } in counts" :key="name">{{ count }}</td>
                             </tr>
                         </tbody>
                     </table>
@@ -286,19 +278,15 @@ createApp({
         }
     },
     template: `
-        <header>
-            <div class="wrap">
-                <img src="/img/logo.png" alt="" width="104" height="153">
-                <headline v-if="data" :attendee="data.attendee" :now="now" @saved="saved" @editing="editing = $event" />
-                <div v-else class="headline">
-                    <h1>{{ failed ? 'Nobody knows who' : 'Someone' }} still goes to Blue&nbsp;Coat</h1>
-                    <div v-if="failed" class="actions"><button type="button" @click="refresh">Try again</button></div>
-                    <p v-else class="source">finding out who…</p>
-                </div>
+        <headline v-if="data" :attendee="data.attendee" :now="now" @saved="saved" @editing="editing = $event" />
+        <div v-else-if="failed" class="jumbotron">
+            <div class="container">
+                <h1 class="display-4">Nobody knows who still goes to Blue Coat</h1>
+                <button type="button" class="btn btn-success" @click="refresh">Try again</button>
             </div>
-        </header>
-        <main v-if="rows.length" class="wrap">
-            <standings :rows="rows" :now="now" />
+        </div>
+        <main v-if="rows.length">
+            <div class="container"><standings :rows="rows" /></div>
             <chart :times="data.times" :rows="rows" :current="data.attendee.name" :now="now" />
             <records v-if="facts" :facts="facts" />
         </main>`

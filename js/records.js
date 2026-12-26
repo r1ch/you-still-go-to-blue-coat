@@ -63,7 +63,10 @@ export const records = (entries, rows, now) => {
     const current = rows.find(row => row.current)
     const milestone = current && Math.floor(current.total / YEAR) + 1
 
+    const [away] = rows.filter(row => row.lastSeen).sort((a, b) => a.lastSeen - b.lastSeen)
+
     return {
+        away: away && { name: away.name, at: away.lastSeen, length: now - away.lastSeen },
         since: stints[0].from,
         handovers: handovers.length,
         busiest: busiest && { day: busiest[0], count: busiest[1] },
