@@ -103,3 +103,12 @@ test('an empty table, unknown paths and database errors get a clean answer', asy
     assert.equal(response.statusCode, 500)
     assert.doesNotMatch(response.body, /secret/)
 })
+
+test('history is every attendee, oldest first', async () => {
+    const { handler } = setup({ ATTENDEE: [
+        { recordType: 'ATTENDEE', identifier: '200', name: 'Nick', reporter: 'Rich' },
+        { recordType: 'ATTENDEE', identifier: '100', name: null, reporter: 'Tom' }
+    ] })
+    const response = await handler({ httpMethod: 'GET', path: '/history' })
+    assert.deepEqual(JSON.parse(response.body), [['100', null, 'Tom'], ['200', 'Nick', 'Rich']])
+})

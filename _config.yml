@@ -1,1 +1,6 @@
-url: ysgtb.bradi.sh
+url: https://ysgtb.bradi.sh
+exclude:
+  - AWS
+  - test
+  - package.json
+  - README.md

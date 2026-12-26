@@ -1,0 +1,8 @@
+{
+  "name": "you-still-go-to-blue-coat",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

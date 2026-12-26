@@ -39,12 +39,17 @@ export const createHandler = ({ query, put, verifyToken, now = Date.now }) => {
         })).reverse()
     }
 
+    // Everything ever, kept small: the page works its records out from this
+    const history = async () => (await query({ recordType: 'ATTENDEE' }))
+        .map(({ identifier, name, reporter }) => [identifier, name, reporter]).reverse()
+
     const reads = {
         '/all': () => Promise.all([latest(), attendances(), times(), visits()]),
         '/attendees/latest': latest,
         '/attendances': attendances,
         '/times': times,
-        '/visits': visits
+        '/visits': visits,
+        '/history': history
     }
 
     const writes = {
