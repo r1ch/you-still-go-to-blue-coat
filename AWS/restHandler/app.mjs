@@ -25,30 +25,12 @@ const bearer = headers => {
 }
 
 export const createHandler = ({ query, put, verifyToken, now = Date.now }) => {
-    const attendees = limit => query({ recordType: 'ATTENDEE', limit })
-    const latest = async () => (await attendees(1))[0]
-    const attendances = () => query({ recordType: 'ATTENDANCE', index: 'index', limit: 3 })
-    const visits = () => query({ recordType: 'VISIT', limit: 10 })
-    const times = async () => {
-        const newestFirst = await attendees(60)
-        return newestFirst.map((attendee, i) => ({
-            name: attendee.name || '?',
-            from: attendee.identifier,
-            reporter: (attendee.reporter || '?')[0],
-            to: i ? newestFirst[i - 1].identifier : now()
-        })).reverse()
-    }
-
-    // Everything ever, kept small: the page works its records out from this
+    // Everything ever, kept small: the page works everything out from this
     const history = async () => (await query({ recordType: 'ATTENDEE' }))
         .map(({ identifier, name, reporter }) => [identifier, name, reporter]).reverse()
 
     const reads = {
-        '/all': () => Promise.all([latest(), attendances(), times(), visits()]),
-        '/attendees/latest': latest,
-        '/attendances': attendances,
-        '/times': times,
-        '/visits': visits,
+        '/visits': () => query({ recordType: 'VISIT', limit: 10 }),
         '/history': history
     }
 

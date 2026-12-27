@@ -7,10 +7,9 @@ import { createHandler } from './app.mjs'
 const { TABLE, GOOGLE_CLIENT_ID, GOOGLE_DOMAIN } = process.env
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}))
 
-// Newest / largest first
-const query = async ({ recordType, index, limit }) => (await db.send(new QueryCommand({
+// Newest first
+const query = async ({ recordType, limit }) => (await db.send(new QueryCommand({
     TableName: TABLE,
-    IndexName: index,
     KeyConditionExpression: 'recordType = :type',
     ExpressionAttributeValues: { ':type': recordType },
     ScanIndexForward: false,

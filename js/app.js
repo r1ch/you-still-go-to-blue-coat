@@ -1,9 +1,9 @@
-import { getAll, getHistory, postAttendee, postVisit } from 'ysgtb/api'
+import { getHistory, getVisits, postAttendee, postVisit } from 'ysgtb/api'
 import { colourOf, drawChart } from 'ysgtb/chart'
 import { ago, brief, split } from 'ysgtb/format'
-import { records } from 'ysgtb/records'
+import { records, toStints } from 'ysgtb/records'
 import { session } from 'ysgtb/session'
-import { history, standings } from 'ysgtb/stats'
+import { runningTotals, standings } from 'ysgtb/stats'
 import { watchVersion } from 'ysgtb/version'
 
 const { computed, createApp, nextTick, onMounted, ref, shallowRef, useTemplateRef, watch } = Vue
@@ -127,21 +127,37 @@ const Standings = {
         </ol>`
 }
 
+const VIEWS = [
+    { id: 'all', label: 'All time' },
+    { id: 'spring', label: 'Spring 2020' },
+    { id: 'close', label: 'Close up' }
+]
+// Nine in ten of the handovers happened before this
+const SPRING_END = new Date(2020, 5, 1).getTime()
+
 const Chart = {
-    props: { times: Array, rows: Array, current: String, now: Number },
+    props: { stints: Array, rows: Array, current: String },
     setup(props) {
         const holder = useTemplateRef('holder')
-        const detail = ref(false)
+        const view = ref('all')
         const still = matchMedia('(prefers-reduced-motion: reduce)').matches
         let drawn = false
 
         const draw = () => {
             const space = holder.value.clientWidth
             if (!space) return
-            const width = detail.value ? Math.max(space, 3600) : space
-            const height = Math.round(Math.min(440, Math.max(300, space * 0.45)))
+            const close = view.value === 'close'
+            const spring = view.value === 'spring'
             const { scrollLeft } = holder.value
-            drawChart(holder.value, history(props.times, props.rows, props.now), props.current, { width, height, animate: !drawn && !still })
+            const names = props.rows.map(row => row.name)
+            drawChart(holder.value, runningTotals(props.stints, names, spring ? SPRING_END : undefined), props.current, {
+                width: close ? Math.max(space, 3600) : space,
+                height: Math.round(Math.min(440, Math.max(300, space * 0.45))),
+                open: !spring,
+                dots: close,
+                motto: !spring,
+                animate: !drawn && !still
+            })
             holder.value.scrollLeft = scrollLeft
             drawn = true
         }
@@ -153,19 +169,20 @@ const Chart = {
                 draw()
             }).observe(holder.value)
         })
-        // The rows tick every second; the lines only need a minute
-        watch([() => props.times, () => Math.floor(props.now / 60e3)], draw)
-        watch(detail, () => {
+        watch(() => props.stints, draw)
+        watch(view, () => {
             draw()
             holder.value.scrollLeft = holder.value.scrollWidth
         })
-        return { detail }
+        return { view, VIEWS }
     },
     template: `
         <section class="chart">
             <div class="row">
                 <h2>The story so far</h2>
-                <button type="button" class="toggle" :aria-pressed="detail" @click="detail = !detail">{{ detail ? 'Show it all' : 'Look closer' }}</button>
+                <div class="views" role="group" aria-label="Chart view">
+                    <button v-for="{ id, label } in VIEWS" :key="id" type="button" :aria-pressed="view === id" @click="view = id">{{ label }}</button>
+                </div>
             </div>
             <div ref="holder" class="holder" tabindex="0" aria-label="Chart"></div>
         </section>`
@@ -241,55 +258,55 @@ const Records = {
 createApp({
     components: { Headline, Standings, Chart, Records },
     setup() {
-        const data = shallowRef(null)
         const entries = shallowRef([])
+        const visits = shallowRef([])
         const failed = ref(false)
         const editing = ref(false)
         const now = ref(Date.now())
 
         const refresh = async () => {
             try {
-                data.value = await getAll()
+                [entries.value, visits.value] = await Promise.all([getHistory(), getVisits()])
                 failed.value = false
-                document.title = `${data.value.attendee.name} still goes to Blue Coat`
             } catch (error) {
                 failed.value = true
                 console.error(`Refresh failed: ${error.message}`)
             }
         }
-        const saved = async attendee => {
-            data.value = { ...data.value, attendee }
-            await refresh()
-            // The previous attendee's total is added up in the background just after a change
-            setTimeout(refresh, 5e3)
+        // The reply says all there is to know, so there is nothing to fetch again
+        const saved = ({ identifier, name, reporter }) => {
+            entries.value = [...entries.value, [identifier, name, reporter]]
+            visits.value = [{ identifier: reporter, time: identifier }, ...visits.value.filter(visit => visit.identifier !== reporter)]
         }
 
-        // The full history only changes when the attendee does
-        watch(() => data.value?.attendee.identifier, async () => {
-            try {
-                entries.value = await getHistory()
-            } catch (error) {
-                console.error(`History failed: ${error.message}`)
-            }
+        const attendee = computed(() => {
+            if (!entries.value.length) return null
+            const [identifier, name, reporter] = entries.value.at(-1)
+            return { identifier, name: tidy(name || '') || 'Nobody', reporter: reporter || 'nobody' }
         })
+        watch(() => attendee.value?.name, name => { document.title = `${name} still goes to Blue Coat` })
 
         refresh()
         setInterval(refresh, REFRESH)
         setInterval(() => { now.value = Date.now() }, 1000)
         watchVersion(() => editing.value)
 
+        // The table ticks every second; the chart and the records only need a minute
         const minute = computed(() => Math.floor(now.value / 60e3) * 60e3)
+        const upTo = time => toStints(entries.value, Math.max(time, Number(attendee.value?.identifier) || 0))
+        const stints = computed(() => upTo(minute.value))
+        const settled = computed(() => standings(stints.value, visits.value))
         return {
-            data, editing, failed, now, refresh, saved,
-            rows: computed(() => data.value ? standings(data.value, now.value) : []),
-            facts: computed(() => data.value && records(entries.value, standings(data.value, minute.value), minute.value))
+            attendee, editing, failed, now, refresh, saved, settled, stints,
+            rows: computed(() => standings(upTo(now.value), visits.value)),
+            facts: computed(() => records(entries.value, settled.value, minute.value))
         }
     },
     template: `
         <header>
             <div class="wrap">
                 <img src="/img/logo.png" alt="" width="104" height="153">
-                <headline v-if="data" :attendee="data.attendee" :now="now" @saved="saved" @editing="editing = $event" />
+                <headline v-if="attendee" :attendee="attendee" :now="now" @saved="saved" @editing="editing = $event" />
                 <div v-else class="headline">
                     <h1>{{ failed ? 'Nobody knows who' : 'Someone' }} still goes to Blue&nbsp;Coat</h1>
                     <div v-if="failed" class="actions"><button type="button" @click="refresh">Try again</button></div>
@@ -299,7 +316,7 @@ createApp({
         </header>
         <main v-if="rows.length" class="wrap">
             <standings :rows="rows" :now="now" />
-            <chart :times="data.times" :rows="rows" :current="data.attendee.name" :now="now" />
+            <chart :stints="stints" :rows="settled" :current="attendee.name" />
             <records v-if="facts" :facts="facts" />
         </main>`
 }).mount('#app')

@@ -1,7 +1,7 @@
 ---
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: You still go to Blue Coat - API, table and stream
+Description: You still go to Blue Coat - API and table
 
 Resources:
 
@@ -22,8 +22,6 @@ Resources:
           AttributeType: "S"
         - AttributeName: "identifier"
           AttributeType: "S"
-        - AttributeName: "record"
-          AttributeType: "N"
       KeySchema:
         - AttributeName: "recordType"
           KeyType: "HASH"
@@ -32,20 +30,6 @@ Resources:
       ProvisionedThroughput:
         ReadCapacityUnits: "1"
         WriteCapacityUnits: "1"
-      GlobalSecondaryIndexes:
-        - IndexName: "index"
-          KeySchema:
-            - AttributeName: "recordType"
-              KeyType: "HASH"
-            - AttributeName: "record"
-              KeyType: "RANGE"
-          Projection:
-            ProjectionType: "ALL"
-          ProvisionedThroughput:
-            ReadCapacityUnits: "1"
-            WriteCapacityUnits: "1"
-      StreamSpecification:
-        StreamViewType: "NEW_IMAGE"
 
   BlueCoatRestApi:
     Type: AWS::Serverless::Api
@@ -93,10 +77,6 @@ Resources:
             - dynamodb:PutItem
             - dynamodb:Query
             Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/bluecoat"
-          - Effect: Allow
-            Action:
-            - dynamodb:Query
-            Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/bluecoat/index/index"
 
   RestAPIHandler:
     Type: AWS::Serverless::Function
@@ -112,70 +92,6 @@ Resources:
           TABLE: bluecoat
           GOOGLE_CLIENT_ID: 953648658436-1bql4k0mhfaiqe8p141c4rs0sgsjbcut.apps.googleusercontent.com
           GOOGLE_DOMAIN: bradi.sh
-
-  StreamProcessor:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: streamProcessor/
-      Handler: lambda.handler
-      MemorySize: 1024
-      Role: !GetAtt StreamProcessorExecutionRole.Arn
-      Runtime: nodejs24.x
-      Timeout: 30
-      Environment:
-        Variables:
-          TABLE: bluecoat
-
-  StreamProcessorExecutionRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          Effect: Allow
-          Principal:
-            Service: lambda.amazonaws.com
-          Action: sts:AssumeRole
-      Path: "/"
-      Policies:
-      - PolicyName: root
-        PolicyDocument:
-          Version: '2012-10-17'
-          Statement:
-          - Effect: Allow
-            Action:
-            - logs:CreateLogGroup
-            - logs:CreateLogStream
-            - logs:PutLogEvents
-            Resource: arn:aws:logs:*:*:*
-          - Effect: Allow
-            Action:
-            - dynamodb:GetRecords
-            - dynamodb:GetShardIterator
-            - dynamodb:DescribeStream
-            - dynamodb:ListStreams
-            Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/bluecoat/*"
-          - Effect: Allow
-            Action:
-            - dynamodb:Query
-            - dynamodb:UpdateItem
-            Resource: !Sub "arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/bluecoat"
-
-  StreamProcessorTrigger:
-    Type: AWS::Lambda::EventSourceMapping
-    Properties:
-      BatchSize: 1
-      Enabled: true
-      EventSourceArn: !GetAtt BlueCoatTable.StreamArn
-      FunctionName: !GetAtt StreamProcessor.Arn
-      FilterCriteria:
-        Filters:
-        - Pattern: '{"eventName":["INSERT"],"dynamodb":{"NewImage":{"recordType":{"S":["ATTENDEE"]}}}}'
-      MaximumBatchingWindowInSeconds: 0
-      MaximumRecordAgeInSeconds: 3600
-      MaximumRetryAttempts: 3
-      ParallelizationFactor: 1
-      StartingPosition: LATEST
 
 Outputs:
   ApiUrl:

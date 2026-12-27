@@ -77,28 +77,13 @@ test('names are checked', async () => {
     assert.equal((await setup().post('/attendees', null)).statusCode, 400)
 })
 
-test('/all survives old rows with no reporter or name', async () => {
-    const { handler } = setup({
-        ATTENDEE: [{ identifier: '30', name: 'Nick', reporter: 'Rich' }, { identifier: '20' }, { identifier: '10', name: 'Tom', reporter: '' }]
-    })
-    const response = await handler({ httpMethod: 'GET', path: '/all' })
-    assert.equal(response.statusCode, 200)
-    const [latest, , times] = JSON.parse(response.body)
-    assert.equal(latest.name, 'Nick')
-    assert.deepEqual(times, [
-        { name: 'Tom', from: '10', reporter: '?', to: '20' },
-        { name: '?', from: '20', reporter: '?', to: '30' },
-        { name: 'Nick', from: '30', reporter: 'R', to: NOW }
-    ])
-})
-
 test('an empty table, unknown paths and database errors get a clean answer', async () => {
-    assert.equal((await setup().handler({ httpMethod: 'GET', path: '/all' })).statusCode, 200)
+    assert.equal((await setup().handler({ httpMethod: 'GET', path: '/history' })).statusCode, 200)
     for (const path of ['/', '/nope', '/constructor', '/__proto__']) assert.equal((await setup().handler({ httpMethod: 'GET', path })).statusCode, 404, path)
     assert.equal((await setup().handler({ httpMethod: 'PATCH', path: '/visits' })).statusCode, 404)
     const broken = createHandler({ query: async () => { throw new Error('secret detail') } })
     const quiet = console.error; console.error = () => {}
-    const response = await broken({ httpMethod: 'GET', path: '/all' })
+    const response = await broken({ httpMethod: 'GET', path: '/history' })
     console.error = quiet
     assert.equal(response.statusCode, 500)
     assert.doesNotMatch(response.body, /secret/)

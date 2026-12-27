@@ -1,38 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { history, standings } from '../js/stats.js'
+import { toStints } from '../js/records.js'
+import { runningTotals, standings } from '../js/stats.js'
 
-const data = {
-    attendee: { name: 'Nick', identifier: '1000', reporter: 'Rich' },
-    attendances: [
-        { identifier: 'Tom', record: 600, longest: 400 },
-        { identifier: 'Rich', record: 300, longest: 300 },
-        { identifier: 'Nick', record: 200, longest: 150 }
-    ],
-    visits: [{ identifier: 'Tom', time: '900' }]
-}
-const times = [
-    { name: 'Nick', from: '800', to: '850', reporter: 'T' },
-    { name: 'Bagpuss', from: '850', to: '900', reporter: 'R' },
-    { name: 'Tom', from: '900', to: '1000', reporter: 'N' },
-    { name: 'Nick', from: '1000', to: '1400', reporter: 'R' }
+const entries = [
+    ['0', 'Tom', 'Rich'], ['400', 'Rich', 'Tom'], ['700', 'Bagpuss', 'Rich'], ['710', 'You', 'Rich'],
+    ['720', null, 'Tom'], ['730', 'tom ', 'Nick'], ['900', 'Nick', 'Rich']
 ]
+const visits = [{ identifier: 'Tom', time: '900' }]
 
-test('the current stint counts towards the total, the longest and the order', () => {
-    const rows = standings(data, 1500)
-    assert.deepEqual(rows.map(({ name, total, longest, gap }) => [name, total, longest, gap]),
-        [['Nick', 700, 500, null], ['Tom', 600, 400, 100], ['Rich', 300, 300, 400]])
+test('totals, longest stints and gaps, with the current stint counted', () => {
+    const rows = standings(toStints(entries, 1500), visits)
+    assert.deepEqual(rows.map(({ name, current, total, longest, gap }) => [name, current, total, longest, gap]),
+        [['Nick', true, 600, 600, null], ['Tom', false, 570, 400, 30], ['Rich', false, 300, 300, 300]])
     assert.deepEqual(rows.map(row => row.lastSeen), [null, 900, null])
 })
 test('someone outside the table leaves no gaps to show', () => {
-    const rows = standings({ ...data, attendee: { name: 'Bagpuss', identifier: '1000' } }, 1500)
-    assert.deepEqual(rows.map(row => row.gap), [null, null, null])
-    assert.deepEqual(rows.map(row => row.total), [600, 300, 200])
+    const rows = standings(toStints([...entries, ['1500', 'Zippy', 'Tom']], 1510), visits)
+    assert.deepEqual(rows.map(({ name, current, gap }) => [name, current, gap]),
+        [['Nick', false, null], ['Tom', false, null], ['Rich', false, null]])
 })
-test('history works back from the totals and ends now', () => {
-    const { stints, points } = history(times, standings(data, 1500), 1500)
-    assert.equal(stints.at(-1).to, 1500)
-    assert.deepEqual(points.map(point => [point.at, point.totals.Nick, point.totals.Tom, point.totals.Rich]), [
-        [800, 150, 500, 300], [850, 200, 500, 300], [900, 200, 500, 300], [1000, 200, 600, 300], [1500, 700, 600, 300]
-    ])
+test('no history, no table', () => assert.deepEqual(standings([], []), []))
+
+test('running totals start at nothing and end at the standings', () => {
+    const stints = toStints(entries, 1500)
+    const { points } = runningTotals(stints, ['Nick', 'Tom', 'Rich'])
+    assert.equal(points.length, stints.length + 1)
+    assert.deepEqual(points[0], { at: 0, totals: { Nick: 0, Tom: 0, Rich: 0 } })
+    assert.deepEqual(points.at(-1), { at: 1500, totals: { Nick: 600, Tom: 570, Rich: 300 } })
+})
+test('running totals can stop early', () => {
+    const { stints, points } = runningTotals(toStints(entries, 1500), ['Tom', 'Rich'], 500)
+    assert.deepEqual(stints.map(({ name, to }) => [name, to]), [['Tom', 400], ['Rich', 500]])
+    assert.deepEqual(points.at(-1), { at: 500, totals: { Tom: 400, Rich: 100 } })
 })

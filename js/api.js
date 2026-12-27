@@ -15,10 +15,8 @@ const post = (path, body = {}) => request(path, {
     body: JSON.stringify(body)
 })
 
-export const getAll = async () => {
-    const [attendee, attendances, times, visits] = await request('/all')
-    return { attendee, attendances, times, visits }
-}
+// Every entry, oldest first: [from, name, reporter]
 export const getHistory = () => request('/history')
+export const getVisits = () => request('/visits')
 export const postAttendee = name => post('/attendees', { attendee: { name } })
 export const postVisit = () => post('/visits')

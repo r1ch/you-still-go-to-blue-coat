@@ -1,37 +1,38 @@
-// The API's totals stop at the last handover; these bring them up to now
+// The table and the chart, worked out from the stints that records.js makes of the history
 
-export const standings = ({ attendee, attendances, visits }, now) => {
-    const stint = Math.max(0, now - Number(attendee.identifier))
-    const rows = attendances.map(({ identifier: name, record, longest }) => {
-        const current = name === attendee.name
-        return {
-            name,
-            current,
-            total: record + (current ? stint : 0),
-            longest: Math.max(longest || 0, current ? stint : 0),
-            lastSeen: Number(visits.find(visit => visit.identifier === name)?.time) || null
-        }
-    })
-    const total = rows.find(row => row.current)?.total
-    return rows
+const PLACES = 3
+
+export const standings = (stints, visits) => {
+    const people = new Map()
+    for (const { name, length } of stints) {
+        if (!name || name === 'You') continue
+        const { total, longest } = people.get(name) || { total: 0, longest: 0 }
+        people.set(name, { total: total + length, longest: Math.max(longest, length) })
+    }
+    const current = stints.at(-1)?.name
+    const leaders = [...people].sort(([, a], [, b]) => b.total - a.total).slice(0, PLACES)
+    const theirs = leaders.find(([name]) => name === current)?.[1].total
+    return leaders.map(([name, { total, longest }]) => ({
+        name,
+        current: name === current,
+        total,
+        longest,
         // Positive: the current attendee is ahead of this one
-        .map(row => ({ ...row, gap: row.current || total === undefined ? null : total - row.total }))
-        .sort((a, b) => b.total - a.total)
+        gap: name === current || theirs === undefined ? null : theirs - total,
+        lastSeen: Number(visits.find(visit => visit.identifier === name)?.time) || null
+    }))
 }
 
-// Who was there when, and everyone's running total at each handover, worked back from today's totals
-export const history = (times, rows, now) => {
-    const stints = times.map((time, i) => ({
-        name: time.name,
-        reporter: time.reporter,
-        from: Number(time.from),
-        to: i === times.length - 1 ? now : Number(time.to)
-    }))
-    const totals = Object.fromEntries(rows.map(row => [row.name, row.total]))
-    const points = [{ at: now, totals: { ...totals } }]
-    for (const { name, from, to } of stints.toReversed()) {
-        if (name in totals) totals[name] -= to - from
-        points.unshift({ at: from, totals: { ...totals } })
-    }
-    return { stints, points }
+// Everyone's running total at each handover, up to `until`
+export const runningTotals = (stints, names, until = Infinity) => {
+    const totals = Object.fromEntries(names.map(name => [name, 0]))
+    const shown = stints.filter(stint => stint.from < until)
+        .map(stint => ({ ...stint, to: Math.min(stint.to, until) }))
+    const points = shown.map(({ name, from, to }) => {
+        const point = { at: from, totals: { ...totals } }
+        if (Object.hasOwn(totals, name)) totals[name] += to - from
+        return point
+    })
+    if (shown.length) points.push({ at: shown.at(-1).to, totals: { ...totals } })
+    return { stints: shown, points }
 }
